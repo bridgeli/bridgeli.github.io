@@ -47,7 +47,7 @@ public class ServerProperties {
 | **Kebab-case** (短横线) | `connection-timeout: 5000` | **推荐**。YAML 和 Properties 文件的标准写法，可读性最高。 |
 | **Snake_case** (下划线) | `connection_timeout: 5000` | 常见于数据库字段或旧式配置，Spring Boot 也能识别。 |
 | **CamelCase** (驼峰) | `connectionTimeout: 5000` | 与 Java 代码保持一致，完全没问题。 |
-| **UPPER_CASE** (全大写) | `CONNECTION_TIMEOUT: 5000` | **系统环境变量**的标准写法（Linux 环境变量不支持小写和短横线）。 |
+| **UPPER_CASE** (全大写) | `CONNECTION_TIMEOUT: 5000` | **系统环境变量**的约定写法（大写 + 下划线；shell 变量名不允许短横线，小写虽可用但不符合惯例）。 |
 
 #### 为什么它如此重要？
 
@@ -100,9 +100,10 @@ java -jar myapp.jar
 
 虽然 Relaxed Binding 很强大，但它并不是万能的。了解它的边界同样重要：
 
-1. `@Value`** 注解不支持**
-`@Value("${myapp.host-name}")` 是**严格匹配**的。如果你在配置文件里写的是 `hostName`，但 `@Value` 里写的是 `host-name`，可能会报错或找不到值。`@Value` 主要用于简单的占位符替换，不具备类型安全绑定的智能转换能力。
-2. 在 Java 中 `Map<String, String> config` 获取到的 key 依然是 `key-one`，它不会自动变成 `keyOne`。
+1. **`@Value` 注解不参与这套宽松绑定**
+`@Value` 走的是占位符解析，不是 `@ConfigurationProperties` 的类型安全绑定。官方建议占位符里统一使用规范的 kebab-case 写法，如 `@Value("${myapp.host-name}")`——这样 Spring Boot 在解析时会兼容 `myapp.hostName` 以及环境变量 `MYAPP_HOST_NAME` 等来源；反过来，如果占位符里写的是 `@Value("${myapp.hostName}")`，就找不到配置文件里的 `myapp.host-name` 了。
+2. **Map 的 key 不会被“宽松化”**
+在 Java 中 `Map<String, String> config` 获取到的 key 依然是 `key-one`，它不会自动变成 `keyOne`。
 
 ```
 myapp:
@@ -110,10 +111,8 @@ myapp:
     key-one: value1
 ```
 
-3. 在 Java 中 `Map<String, String> config` 获取到的 key 依然是 `key-one`，它不会自动变成 `keyOne`。
-4. **优先级陷阱**
-虽然支持多种格式，但 Spring Boot 内部有一个解析优先级。通常情况下，**kebab-case（短横线）** 的优先级是最高的。
-如果在同一个配置源中，你同时定义了 `myapp.host-name` 和 `myapp.hostName`，Spring Boot 可能会优先使用 `host-name` 的值。因此，**保持配置文件风格的一致性**依然是最佳实践。
+3. **同一配置源里不要混用多种写法**
+如果在同一个配置源中同时定义了 `myapp.host-name` 和 `myapp.hostName`，两者会被归一化成同一个属性名，最终哪个生效取决于加载顺序，行为并不直观。官方文档因此建议：配置文件里**统一使用 kebab-case**，这也是保持可读性和可预期性的最佳实践。
 
 #### 最后让我们回到：配置风格的“灰色地带”——JDBC URL 内嵌密码
 
@@ -158,7 +157,7 @@ spring:
 
 Spring Boot 的 Relaxed Binding 机制是“约定优于配置”理念的完美体现。它屏蔽了命名风格的差异，让开发者可以专注于业务逻辑，而不用为了配置文件的格式纠结。
 
-**记住三个要点：**
+**记住这几个要点：**
 
 - 代码里用 **驼峰** (`myProperty`)。
 - 配置文件里用 **短横线** (`my-property`)。

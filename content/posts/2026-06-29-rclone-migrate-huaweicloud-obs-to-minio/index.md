@@ -238,13 +238,9 @@ V2 签名兼容性更好，V4 在某些区域的 OBS 上有问题。
 
 ### 坑 6：文件名包含特殊字符
 
-OBS 里如果有文件名包含 `+`、`#`、`?` 等特殊字符，迁移时可能报 `NoSuchKey`。原因是 Rclone 默认会对路径做 URL encode，而 OBS 对某些字符的编码规则和标准 S3 不一致。
+OBS 里如果有文件名包含 `+`、`#`、`?` 等特殊字符，迁移时可能报 `NoSuchKey`。原因是 Rclone 会对对象名做 URL 编码，而 OBS 对某些字符的编码规则和标准 S3 不一致。
 
-解法：
-
-```bash
---s3-disable-checksum
-```
+解法：调整该 remote 的字符编码替换规则（`encoding` 配置，`rclone config` 的高级选项里可以改，对应命令行参数 `--s3-encoding`），让 Rclone 对这些字符的处理方式和 OBS 对齐。注意网上有些教程给的 `--s3-disable-checksum` 并不解决这个问题——它只是关闭大文件分段上传时的 MD5 校验，和字符编码无关。
 
 如果还不行，把文件名里的特殊字符先改掉再迁（这种情况很少，但遇到了就是噩梦）。
 
@@ -285,7 +281,7 @@ rclone copy ... --size-only
 
 ### 坑 10：大桶迁移中途 OBS 限流
 
-OBS 默认单桶 QPS 上限是 10000 GET/s，如果迁移并发太高会触发限流，日志里出现：
+OBS 对单桶的请求 QPS 有上限（具体配额以控制台/官方文档为准），如果迁移并发太高会触发限流，日志里出现：
 
 ```
 ERROR : file.jpg: Failed to copy: s3: service returned error: StatusCode=503 ...SlowDown
@@ -328,9 +324,12 @@ rclone copy "$SRC" "$DST" \
     -v \
     --log-file "$LOG"
 
-# 第三步：校验
+# 第三步：校验（rclone check 发现差异时退出码非 0，set -e 下要显式接住）
 echo "=== 一致性校验 ==="
-rclone check "$SRC" "$DST" --one-way 2>&1 | tee -a "$LOG"
+if ! rclone check "$SRC" "$DST" --one-way 2>&1 | tee -a "$LOG"; then
+    echo "校验发现差异，请检查日志：$LOG"
+    exit 1
+fi
 
 echo "迁移完成，日志：$LOG"
 ```
